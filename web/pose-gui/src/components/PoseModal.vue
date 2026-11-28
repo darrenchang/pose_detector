@@ -153,7 +153,6 @@ function clamp(v: number, lo: number, hi: number) {
         />
       </TresCanvas>
       <div v-else class="pose-modal__message">No pose detected</div>
-      <div class="pose-modal__hint">Drag to rotate · Scroll or pinch to zoom · Double-click to reset · ← → previous / next</div>
 
       <!-- Previous / next. pointerdown is stopped so a click here never starts an orbit drag. -->
       <n-button
@@ -248,15 +247,5 @@ function clamp(v: number, lo: number, hi: number) {
 }
 .pose-modal__nav--next {
   right: 12px;
-}
-.pose-modal__hint {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 10px;
-  text-align: center;
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.55);
-  pointer-events: none;
 }
 </style>
