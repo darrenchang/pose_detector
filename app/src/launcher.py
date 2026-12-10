@@ -165,15 +165,12 @@ if __name__ == "__main__":
     flask_secret = secrets.token_hex(24)
     # Gunicorn setting
     proc_name = "Pose Runtime"
-    max_requests = 100
     port = "8000"
     options_main = {
         "bind": f"0.0.0.0:{port}",
         "workers": 1,
         "threads": 8,
         "backlog": 1024,
-        "max_requests": max_requests,
-        "max_requests_jitter": int(max_requests * 2),
         "worker_class": "gthread",
         "graceful_timeout": 5,
         "loglevel": "error",
