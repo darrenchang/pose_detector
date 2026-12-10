@@ -1,0 +1,2 @@
+# Everything in the pose image dataset is stored in Git LFS
+app/src/poses_img/** filter=lfs diff=lfs merge=lfs -text
