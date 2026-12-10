@@ -7,6 +7,15 @@ from pose.Logger import Logger
 logger = Logger(__file__).get_logger()
 
 
+def viewers_key(channel: str) -> str:
+    """Redis hash ``{room: viewer count}`` for a Socket.IO channel.
+
+    The web server writes it as clients subscribe/unsubscribe; the pose
+    service reads it to decide whether anyone is watching a room.
+    """
+    return f"{channel}:viewers"
+
+
 class SocketIO:
     def __init__(self, redis_url: str, app: Flask = None, channel: str = "general"):
         self.channel = channel

@@ -20,7 +20,7 @@ from Model import Model
 from pose.Camera import Camera
 from pose.Logger import Logger
 from pose.RedisClient import RedisClient
-from pose.SocketIO import SocketIO
+from pose.SocketIO import SocketIO, viewers_key
 
 logger = Logger(__file__).get_logger()
 
@@ -257,6 +257,13 @@ class RpcService(rpyc.Service):
         self.hand = Hand()
         self.fps = 0
         self.redis_client = RedisClient(server_sock=redis_server_sock)
+        self.redis = self.redis_client.get_session()
+        self.socketio_channel = socketio_channel
+        # Room the camera stream is published to
+        self.room = "host_cam"
+        # True while at least one client is subscribed to (and looking at)
+        # the stream; the camera stream is only inferred while it is.
+        self.streaming = False
         self.socketio = SocketIO(
             self.redis_client.get_connection_url(), channel=socketio_channel
         ).get_socketio()
@@ -312,9 +319,36 @@ class RpcService(rpyc.Service):
             hand_landmarks, hand_gestures = hand_job.result()
         return pose_landmarks, hand_landmarks, hand_gestures
 
+    def has_viewers(self) -> bool:
+        """Whether any client is currently watching the camera stream.
+
+        The web server keeps the per-room viewer count in Redis (see
+        ``SocketIORoutes``). If Redis cannot be read we assume someone is
+        watching rather than silently freezing the stream.
+        """
+        try:
+            count = self.redis.hget(viewers_key(self.socketio_channel), self.room)
+            return int(count or 0) > 0
+        except Exception as e:
+            if not self._stopping.is_set():
+                logger.warning(f"Could not read the viewer count: {e}")
+            return True
+
     def landmark_runner(self):
-        """Infer on every new camera frame and publish the landmarks."""
+        """Infer on every new camera frame and publish the landmarks, but
+        only while somebody is watching; otherwise frames are dropped."""
         for frame in self.camera.frames():
+            streaming = self.has_viewers()
+            if streaming != self.streaming:
+                self.streaming = streaming
+                logger.info(
+                    "Viewer connected, inference resumed"
+                    if streaming
+                    else "No viewers, inference paused"
+                )
+            if not streaming:
+                self.fps = 0
+                continue
             s = perf_counter()
             self.inference(frame)
             if self._stopping.is_set():
@@ -336,6 +370,9 @@ class RpcService(rpyc.Service):
 
     def display_fps(self, interval):
         while not self._stopping.wait(interval):
+            if not self.streaming:
+                # Paused with no viewers: nothing worth logging
+                continue
             logger.info(
                 f"FPS: inference {self.fps:.2f} / camera {self.camera.fps:.2f}"
             )
@@ -389,6 +426,10 @@ class RpcService(rpyc.Service):
         Returned as a string (not a dict) so rpyc hands the caller a plain
         copy instead of a live proxy into this process.
         """
+        if not self.streaming:
+            # Nobody is watching, so the stored landmarks are stale: infer
+            # once on the camera's current frame for this request.
+            self.inference()
         return json.dumps(
             {
                 "pose_landmarks": self.pose.landmarks,

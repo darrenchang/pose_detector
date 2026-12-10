@@ -11,17 +11,52 @@ export const detectionMisses = {
   rightHand: Number.POSITIVE_INFINITY,
 }
 
+// The landmark source the current view wants, or null when no view is using
+// the stream. The server only runs inference while at least one client is
+// subscribed, so we stay subscribed only while the page is actually visible.
+let currentCamId: string | null = null
+
+function isViewing() {
+  return document.visibilityState === 'visible'
+}
+
+function subscribeIfViewing() {
+  if (currentCamId !== null && socket.connected && isViewing()) {
+    socket.emit('subscribe', { cam_id: currentCamId })
+  }
+}
+
 export function connect() {
   socket.connect()
 }
 
 export function disconnect() {
+  currentCamId = null
   socket.disconnect()
 }
 
 export function sub(camId: string) {
-  socket.emit('subscribe', { cam_id: camId });
+  if (currentCamId !== null && currentCamId !== camId && socket.connected) {
+    socket.emit('unsubscribe', { cam_id: currentCamId })
+  }
+  currentCamId = camId
+  subscribeIfViewing()
 }
+
+// (Re)subscribe on every connect: covers the first connection, which is still
+// pending when a view calls sub(), and reconnects, where the server has
+// forgotten our room.
+socket.on('connect', subscribeIfViewing)
+
+// Tab hidden / window minimised: stop watching so the server can pause.
+document.addEventListener('visibilitychange', () => {
+  if (currentCamId === null || !socket.connected) return
+  if (isViewing()) {
+    socket.emit('subscribe', { cam_id: currentCamId })
+  } else {
+    socket.emit('unsubscribe', { cam_id: currentCamId })
+  }
+})
 
 socket.on('landmarks', message => {
   detectionMisses.pose = message.pose_landmarks.length > 0 ? 0 : detectionMisses.pose + 1

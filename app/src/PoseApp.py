@@ -60,5 +60,8 @@ class PoseApp:
         logger.info(f"Setting up SocketIO on {os.getpid()}")
         redis_client = RedisClient(self.app.config.get("REDIS_SERVER_SOCK"))
         return SocketIORoutes(
-            redis_client.get_connection_url(), self.app, channel=channel
+            redis_client.get_connection_url(),
+            self.app,
+            channel=channel,
+            redis=redis_client.get_session(),
         ).get_socketio()
