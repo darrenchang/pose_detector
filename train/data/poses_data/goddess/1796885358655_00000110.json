@@ -1,0 +1,16 @@
+{
+  "image": {
+    "filename": "00000110.jpg",
+    "width": 516,
+    "height": 516
+  },
+  "pose_landmarks": [],
+  "hand_landmarks": {
+    "left": [],
+    "right": []
+  },
+  "hand_gestures": {
+    "left": "",
+    "right": ""
+  }
+}
