@@ -12,3 +12,5 @@ app/src/pose/gesture_recognizer.task
 app/src/pose/pose_landmarker_lite.task
 app/src/pose/pose_landmarker_full.task
 app/src/pose/pose_landmarker_heavy.task
+train/venv/
+train/runs/
