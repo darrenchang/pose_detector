@@ -77,11 +77,9 @@ def parse_args():
     g.add_argument("--weight-decay", type=float, default=1e-2)
 
     g = p.add_argument_group("run")
-    g.add_argument("--output-dir", type=Path, default=HERE / "runs" / "pose_classifier",
-                   help="where checkpoints are written")
-    g.add_argument("--tensorboard-dir", type=Path, default=None,
-                   help="where TensorBoard logs are written "
-                        "(default: <output-dir>/tensorboard)")
+    g.add_argument("--runs-dir", type=Path, default=HERE / "runs",
+                   help="every training creates <runs-dir>/<unix timestamp>/ here, "
+                        "with models/ (checkpoints) and tensorboard/ (event files)")
     g.add_argument("--no-tensorboard", action="store_true",
                    help="do not write TensorBoard logs")
     g.add_argument("--resume", type=Path, default=None,

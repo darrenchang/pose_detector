@@ -1,6 +1,8 @@
 """Training loop, evaluation and checkpointing for the pose classifier."""
 
 import random
+import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -17,6 +19,20 @@ from Dataloader import (
 )
 from Landmarker import Landmarker
 from Model import PoseClassifier
+
+
+def create_run_dir(runs_dir: Path) -> Path:
+    """Create and return a new ``<runs_dir>/<unix timestamp>/`` folder with
+    its ``models/`` sub-folder. Every training gets its own."""
+    timestamp = int(time.time())
+    while True:
+        run_dir = runs_dir / str(timestamp)
+        try:
+            (run_dir / "models").mkdir(parents=True)
+            return run_dir
+        except FileExistsError:
+            # Another run started in the same second: take the next one
+            timestamp += 1
 
 
 @torch.no_grad()
@@ -112,7 +128,6 @@ def train(args):
     if resumed:
         model.load_state_dict(resumed["model"])
         start_iteration = resumed["iteration"]
-        best_accuracy = resumed.get("best_accuracy", -1.0)
         if start_iteration < args.iterations and resumed.get("iterations") == args.iterations:
             optimizer.load_state_dict(resumed["optimizer"])
             scheduler.load_state_dict(resumed["scheduler"])
@@ -126,14 +141,17 @@ def train(args):
         if start_iteration >= args.iterations:
             print(f"Nothing to do: checkpoint is already at --iterations {args.iterations}")
 
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    if not (args.output_dir / "best.pt").exists():
-        # Resuming into a fresh folder: the best score so far belongs to a
-        # best.pt that is not here, so start counting again
-        best_accuracy = -1.0
+    # Each training writes to its own runs/<unix timestamp>/ folder:
+    #   models/       checkpoints (checkpoint_<iteration>.pt, best.pt, last.pt)
+    #   tensorboard/  TensorBoard event files
+    # A resumed training is a new run too, so its best.pt is the best of
+    # this run only.
+    run_dir = create_run_dir(args.runs_dir)
+    models_dir = run_dir / "models"
+    print(f"Run folder: {run_dir}")
 
     def save(name: str, iteration: int):
-        path = args.output_dir / name
+        path = models_dir / name
         torch.save(
             {
                 "model": model.state_dict(),
@@ -155,21 +173,15 @@ def train(args):
         )
         return path
 
-    # TensorBoard: view with `tensorboard --logdir <output dir>`
+    # TensorBoard: view all runs with `tensorboard --logdir runs`
     writer = None
     if not args.no_tensorboard:
-        log_dir = args.tensorboard_dir or args.output_dir / "tensorboard"
-        # When continuing a run in the same folder, drop whatever the earlier
-        # run logged past the checkpoint so the curves do not overlap
-        writer = SummaryWriter(
-            log_dir, purge_step=start_iteration + 1 if resumed else None
-        )
+        writer = SummaryWriter(run_dir / "tensorboard")
         writer.add_text(
             "config",
             "\n".join(f"    {k}: {v}" for k, v in sorted(vars(args).items())),
             start_iteration,
         )
-        print(f"TensorBoard logs: {log_dir}")
 
     model.train()
     generator = torch.Generator(device="cpu").manual_seed(args.seed + start_iteration)
@@ -239,7 +251,7 @@ def train(args):
         writer.close()
 
     # Final report, on the best weights seen during training
-    best_path = args.output_dir / "best.pt"
+    best_path = models_dir / "best.pt"
     best = torch.load(best_path, map_location=device, weights_only=False)
     model.load_state_dict(best["model"])
     val_loss, accuracy, confusion = evaluate(
@@ -250,4 +262,4 @@ def train(args):
         f"eval loss {val_loss:.4f}, eval accuracy {accuracy:.1%}"
     )
     print_report(confusion, classes)
-    print(f"Checkpoints are in {args.output_dir}")
+    print(f"Checkpoints are in {models_dir}")
