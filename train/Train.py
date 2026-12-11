@@ -1,7 +1,7 @@
 """Training loop, evaluation and checkpointing for the pose classifier."""
 
 import random
-import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -22,17 +22,18 @@ from Model import PoseClassifier
 
 
 def create_run_dir(runs_dir: Path) -> Path:
-    """Create and return a new ``<runs_dir>/<unix timestamp>/`` folder with
-    its ``models/`` sub-folder. Every training gets its own."""
-    timestamp = int(time.time())
+    """Create and return a new ``<runs_dir>/<yyyy_mm_dd-hh_mm_ss>/`` folder
+    (local time, e.g. ``2026_12_12-17_43_12``) with its ``models/``
+    sub-folder. Every training gets its own."""
+    started = datetime.now()
     while True:
-        run_dir = runs_dir / str(timestamp)
+        run_dir = runs_dir / started.strftime("%Y_%m_%d-%H_%M_%S")
         try:
             (run_dir / "models").mkdir(parents=True)
             return run_dir
         except FileExistsError:
             # Another run started in the same second: take the next one
-            timestamp += 1
+            started += timedelta(seconds=1)
 
 
 @torch.no_grad()
@@ -141,7 +142,7 @@ def train(args):
         if start_iteration >= args.iterations:
             print(f"Nothing to do: checkpoint is already at --iterations {args.iterations}")
 
-    # Each training writes to its own runs/<unix timestamp>/ folder:
+    # Each training writes to its own runs/<yyyy_mm_dd-hh_mm_ss>/ folder:
     #   models/       checkpoints (checkpoint_<iteration>.pt, best.pt, last.pt)
     #   tensorboard/  TensorBoard event files
     # A resumed training is a new run too, so its best.pt is the best of

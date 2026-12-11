@@ -78,7 +78,7 @@ def parse_args():
 
     g = p.add_argument_group("run")
     g.add_argument("--runs-dir", type=Path, default=HERE / "runs",
-                   help="every training creates <runs-dir>/<unix timestamp>/ here, "
+                   help="every training creates <runs-dir>/<yyyy_mm_dd-hh_mm_ss>/ here, "
                         "with models/ (checkpoints) and tensorboard/ (event files)")
     g.add_argument("--no-tensorboard", action="store_true",
                    help="do not write TensorBoard logs")
