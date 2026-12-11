@@ -79,6 +79,11 @@ def parse_args():
     g = p.add_argument_group("run")
     g.add_argument("--output-dir", type=Path, default=HERE / "runs" / "pose_classifier",
                    help="where checkpoints are written")
+    g.add_argument("--tensorboard-dir", type=Path, default=None,
+                   help="where TensorBoard logs are written "
+                        "(default: <output-dir>/tensorboard)")
+    g.add_argument("--no-tensorboard", action="store_true",
+                   help="do not write TensorBoard logs")
     g.add_argument("--resume", type=Path, default=None,
                    help="checkpoint to continue training from")
     g.add_argument("--seed", type=int, default=0)

@@ -1,4 +1,5 @@
 torch>=2.2
 numpy>=1.26
+tensorboard>=2.16
 # Only needed for data folders that hold images instead of landmark .json files
 mediapipe>=0.10.18

@@ -5,6 +5,7 @@ import random
 import numpy as np
 import torch
 from torch import nn
+from torch.utils.tensorboard import SummaryWriter
 
 from Augmentation import augment
 from Dataloader import (
@@ -154,6 +155,22 @@ def train(args):
         )
         return path
 
+    # TensorBoard: view with `tensorboard --logdir <output dir>`
+    writer = None
+    if not args.no_tensorboard:
+        log_dir = args.tensorboard_dir or args.output_dir / "tensorboard"
+        # When continuing a run in the same folder, drop whatever the earlier
+        # run logged past the checkpoint so the curves do not overlap
+        writer = SummaryWriter(
+            log_dir, purge_step=start_iteration + 1 if resumed else None
+        )
+        writer.add_text(
+            "config",
+            "\n".join(f"    {k}: {v}" for k, v in sorted(vars(args).items())),
+            start_iteration,
+        )
+        print(f"TensorBoard logs: {log_dir}")
+
     model.train()
     generator = torch.Generator(device="cpu").manual_seed(args.seed + start_iteration)
     order, cursor = torch.randperm(len(train_labels), generator=generator), 0
@@ -177,6 +194,9 @@ def train(args):
 
         running_loss += loss.item()
         running_count += 1
+        if writer:
+            writer.add_scalar("train/loss", loss.item(), iteration)
+            writer.add_scalar("train/learning_rate", optimizer.param_groups[0]["lr"], iteration)
         if args.log_period and iteration % args.log_period == 0:
             print(
                 f"iter {iteration:>6}/{args.iterations}  "
@@ -186,9 +206,20 @@ def train(args):
             running_loss, running_count = 0.0, 0
 
         if iteration % args.eval_period == 0 or iteration == args.iterations:
-            val_loss, accuracy, _ = evaluate(
+            val_loss, accuracy, confusion = evaluate(
                 model, val_points, val_labels, len(classes), args.use_visibility
             )
+            if writer:
+                writer.add_scalar("eval/loss", val_loss, iteration)
+                writer.add_scalar("eval/accuracy", accuracy, iteration)
+                for i, name in enumerate(classes):
+                    total = confusion[i].sum().item()
+                    if total:
+                        writer.add_scalar(
+                            f"eval_accuracy_per_class/{name}",
+                            confusion[i, i].item() / total,
+                            iteration,
+                        )
             marker = ""
             if accuracy > best_accuracy:
                 best_accuracy = accuracy
@@ -204,6 +235,8 @@ def train(args):
             print(f"iter {iteration:>6}/{args.iterations}  saved {path}")
 
     save("last.pt", iteration)
+    if writer:
+        writer.close()
 
     # Final report, on the best weights seen during training
     best_path = args.output_dir / "best.pt"
