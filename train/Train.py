@@ -6,15 +6,15 @@ import numpy as np
 import torch
 from torch import nn
 
+from Augmentation import augment
 from Dataloader import (
     LANDMARK_NAMES,
     NUM_LANDMARKS,
-    augment,
     load_dataset,
     normalize,
-    stratified_split,
     to_features,
 )
+from Landmarker import Landmarker
 from Model import PoseClassifier
 
 
@@ -74,21 +74,19 @@ def train(args):
         args.dropout = resumed["config"]["dropout"]
         args.use_visibility = resumed["config"]["use_visibility"]
 
+    # Only used for data folders that hold images rather than landmark JSON
+    landmarker = Landmarker(args.landmark_cache_dir, args.pose_landmarker)
+
+    # All of --data-dir is trained on; evaluation uses --val-data-dir only
     print(f"Loading training data from {args.data_dir}")
-    points, labels, classes = load_dataset(
-        args.data_dir, resumed["classes"] if resumed else None
+    train_points, train_labels, classes = load_dataset(
+        args.data_dir, resumed["classes"] if resumed else None, landmarker
     )
-    if args.eval_data_dir:
-        print(f"Loading evaluation data from {args.eval_data_dir}")
-        val_points, val_labels, _ = load_dataset(args.eval_data_dir, classes)
-        train_points, train_labels = points, labels
-    else:
-        train_idx, val_idx = stratified_split(labels, args.val_split, args.seed)
-        train_points, train_labels = points[train_idx], labels[train_idx]
-        val_points, val_labels = points[val_idx], labels[val_idx]
+    print(f"Loading validation data from {args.val_data_dir}")
+    val_points, val_labels, _ = load_dataset(args.val_data_dir, classes, landmarker)
     print(
         f"{len(classes)} classes: {', '.join(classes)}\n"
-        f"{len(train_labels)} training / {len(val_labels)} evaluation samples, device: {device}"
+        f"{len(train_labels)} training / {len(val_labels)} validation samples, device: {device}"
     )
 
     def prepare(pts, lbl):

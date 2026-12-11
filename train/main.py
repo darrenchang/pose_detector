@@ -5,13 +5,18 @@ Input:  the 33 pose landmarks (nose, leftEyeInner, leftEye, ...) found under
         ``pose_landmarks`` in the JSON files the app's image inference writes.
         ``hand_landmarks`` / ``hand_gestures`` are never read.
 Output: one class per pose type. The classes are the sub-folder names of the
-        data directory:
+        training data directory:
 
             data/poses_data/
                 downdog/*.json
                 goddess/*.json
                 plank/*.json
                 ...
+
+Everything in --data-dir is used for training. Validation uses a separate
+folder, --val-data-dir, with the same layout. Either folder may hold images
+instead of .json files; their pose landmarks are then extracted with the
+MediaPipe pose landmarker and cached.
 
 Example:
     python main.py --iterations 3000 --eval-period 100 --checkpoint-period 500
@@ -42,12 +47,18 @@ def parse_args():
 
     g = p.add_argument_group("data")
     g.add_argument("--data-dir", type=Path, default=HERE / "data" / "poses_data",
-                   help="folder with one sub-folder of landmark .json files per pose type")
-    g.add_argument("--eval-data-dir", type=Path, default=None,
-                   help="separate folder (same layout) to evaluate on; "
-                        "without it, --val-split of --data-dir is held out")
-    g.add_argument("--val-split", type=float, default=0.2,
-                   help="fraction of each class held out for evaluation")
+                   help="training data: one sub-folder per pose type, holding "
+                        "landmark .json files or images; all of it is trained on")
+    g.add_argument("--val-data-dir", type=Path,
+                   default=HERE / "data" / "poses_img" / "TEST",
+                   help="validation data, same layout as --data-dir; "
+                        "only ever used for evaluation")
+    g.add_argument("--landmark-cache-dir", type=Path,
+                   default=HERE / "data" / "landmarks_cache",
+                   help="where pose landmarks extracted from images are cached")
+    g.add_argument("--pose-landmarker", type=Path, default=None,
+                   help="MediaPipe pose landmarker .task file used for images "
+                        "(default: the app's copy, downloaded if missing)")
     g.add_argument("--use-visibility", action="store_true",
                    help="also feed each landmark's visibility score to the model")
     g.add_argument("--no-augment", action="store_true",
@@ -76,8 +87,6 @@ def parse_args():
     args = p.parse_args()
     if args.iterations < 1 or args.eval_period < 1:
         p.error("--iterations and --eval-period must be at least 1")
-    if not 0 < args.val_split < 1:
-        p.error("--val-split must be between 0 and 1")
     return args
 
 

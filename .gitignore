@@ -14,3 +14,5 @@ app/src/pose/pose_landmarker_full.task
 app/src/pose/pose_landmarker_heavy.task
 train/venv/
 train/runs/
+train/data/landmarks_cache/
+train/pose_landmarker_full.task
